@@ -1,0 +1,43 @@
+{
+  "name": "@medaxis/api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --env-file-if-exists=../../.env --import tsx --watch src/server.ts",
+    "start": "node --env-file-if-exists=../../.env dist/server.js",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --import tsx --test src/app.test.ts src/config.test.ts src/auth/auth.test.ts",
+    "bootstrap:platform": "node --env-file-if-exists=../../.env dist/auth/bootstrap.js",
+    "patients:enable": "node --env-file-if-exists=../../.env dist/patients/enable.js",
+    "scheduling:enable": "node --env-file-if-exists=../../.env dist/patients/enable.js --scheduling",
+    "clinical:enable": "node --env-file-if-exists=../../.env dist/clinical/enable.js",
+    "lab:access": "node --env-file-if-exists=../../.env dist/laboratory/access.js",
+    "lab:patient": "node --env-file-if-exists=../../.env dist/laboratory/patient-account.js",
+    "pharmacy:access": "node --env-file-if-exists=../../.env dist/pharmacy/access.js",
+    "billing:access": "node --env-file-if-exists=../../.env dist/auth/staff-access.js billing",
+    "nursing:access": "node --env-file-if-exists=../../.env dist/auth/staff-access.js nursing",
+    "reporting:access": "node --env-file-if-exists=../../.env dist/auth/staff-access.js reporting",
+    "passkey:access": "node --env-file-if-exists=../../.env dist/auth/passkey-access.js"
+  },
+  "dependencies": {
+    "@fontsource/noto-sans": "^5.3.1",
+    "@medaxis/types": "0.0.0",
+    "@medaxis/validation": "0.0.0",
+    "@simplewebauthn/server": "^14.2.0",
+    "argon2": "^0.45.2",
+    "express": "^5",
+    "express-rate-limit": "^8.7.6",
+    "fontkit": "^3.0.0",
+    "mongoose": "^9",
+    "nodemailer": "^10.6.6",
+    "pdfkit": "^0.21.0",
+    "zod": "^4"
+  },
+  "devDependencies": {
+    "@types/express": "^5",
+    "@types/fontkit": "^2.0.9",
+    "@types/nodemailer": "^8.0.2",
+    "@types/pdfkit": "^0.17.7"
+  }
+}

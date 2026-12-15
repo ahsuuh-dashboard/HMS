@@ -1,0 +1,6 @@
+AGENTS.md
+PROJECT_STATUS.md
+docs/
+package-lock.json
+test-results/
+playwright-report/
