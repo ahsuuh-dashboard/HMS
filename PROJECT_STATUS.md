@@ -2,9 +2,13 @@
 
 ## Current phase
 
-Production Readiness Verification was approved in this chat. Local verification is complete. Staging verification is blocked pending an approved endpoint and service access. The workspace is `D:/GptHMS`.
+Vercel Staging Setup was approved in this chat. The repository contains separate API and frontend deployment configuration. Live verification requires Vercel access, stable project domains, and an isolated Atlas database. The workspace is `D:/GptHMS`.
 
 ## Completed
+
+- Added an Express entry point for Vercel with shared API runtime configuration and reusable MongoDB initialization. The standalone server retains its continuous notification worker. Added Vite deployment routing with a same-origin API rewrite and support for direct navigation to application pages. Setup instructions are in `docs/VERCEL_STAGING.md`. The phase adds no API endpoints or database migrations.
+
+- Added a responsive public homepage at `/` with a service catalog, illustrative healthcare photography, care team information, and a contact form for appointment requests. The original health screen is available at `/system-status`. New endpoints at `/api/v1/public/booking` serve the configured catalog and persist requests in the hospital-owned `BookingRequest` collection. Scheduling staff use `/scheduling/requests` and scoped tenant endpoints to review and close requests with audited access. Existing appointments remain the source for confirmed visits. No existing data was migrated.
 
 - Created the root `AGENTS.md` with engineering, design, healthcare data, and approval rules.
 - Established React and Express with strict TypeScript and MongoDB Atlas as the baseline stack. Tenant access will derive from verified membership and platform administration will use separate authorization.
@@ -40,6 +44,10 @@ Production Readiness Verification was approved in this chat. Local verification 
 - Added production passkey enforcement for privileged API access and a 15-minute recent-verification window for sensitive actions and CSV exports. Passkey credentials, short-lived challenges, and operator-issued enrollment vouchers are persisted in dedicated collections. Added versioned clinical attachment keys with legacy reads, scanner concurrency limits, strict workforce membership assertions, report budgets, transactional tenant authorization fences, safe API headers, and notification retry telemetry. Added reference ingress configuration and a staging verification runbook. No production deployment, key rotation, or data migration was performed.
 
 ## Verification
+
+- Vercel Staging Setup passed the production build, lint and formatting checks, frontend route checks, and all 26 API tests. The integration suite verified health, database readiness, public service lookup, and secure sign-in cookies against the Vercel API entry point using an isolated local MongoDB replica set. Live Vercel routing and Atlas connectivity remain unverified.
+
+- Public Services and Booking passed all 25 API tests against an isolated MongoDB replica set. The new test verified origin checks, configured services, concurrent submission retries, rate limits, scheduling grants, and cross-hospital read and close restrictions. Edge passed 31 cases across runs, with two opt-in live regression cases skipped. The mobile booking case passed after the service selector received an explicit accessible label. A separate live Edge check against the synthetic MongoDB preview submitted a request, found it as an authorized receptionist, and closed it. Type checks, lint, formatting checks, and production builds passed. The local preview is available at `http://127.0.0.1:5181/`.
 
 - Dependency install with engine enforcement, type check, lint, format check and production build passed. All three tests passed with loopback access.
 - The web app, direct API and Vite proxy returned HTTP 200. A temporary local MongoDB instance verified readiness at 200. The API returned readiness 503 without a database URI. Atlas connectivity remains unverified.

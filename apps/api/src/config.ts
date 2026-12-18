@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { publicService } from "@medaxis/validation";
 const keyId = z.string().regex(/^[a-zA-Z0-9_-]{1,48}$/);
 const attachmentKey = z
   .string()
@@ -34,6 +35,20 @@ const environmentSchema = z
       })
       .optional(),
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
+    PUBLIC_BOOKING_HOSPITAL_CODE: z
+      .string()
+      .trim()
+      .min(1)
+      .max(64)
+      .toUpperCase()
+      .optional(),
+    PUBLIC_BOOKING_SERVICES: z
+      .string()
+      .transform((value) => [
+        ...new Set(value.split(",").map((item) => item.trim())),
+      ])
+      .pipe(z.array(publicService).min(1))
+      .optional(),
     SMTP_URL: z
       .url()
       .refine((value) => {
@@ -54,6 +69,12 @@ const environmentSchema = z
       .regex(/^mongodb(?:\+srv)?:\/\/[^/\s][^\s]*$/)
       .optional(),
   })
+  .refine(
+    (env) =>
+      Boolean(env.PUBLIC_BOOKING_HOSPITAL_CODE) ===
+      Boolean(env.PUBLIC_BOOKING_SERVICES),
+    { path: ["PUBLIC_BOOKING_SERVICES"] },
+  )
   .refine(
     (env) => env.NODE_ENV !== "production" || env.MONGODB_URI !== undefined,
     {

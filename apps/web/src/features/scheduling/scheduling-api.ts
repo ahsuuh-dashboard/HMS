@@ -7,6 +7,8 @@ import {
   doctorPageSchema,
   doctorSchema,
   patientPageSchema,
+  publicBookingPage,
+  publicBookingReceipt,
   type Booking,
 } from "@medaxis/validation";
 import { apiRequest } from "@/lib/api";
@@ -50,6 +52,28 @@ const qs = (values: Record<string, string>) => {
   const entries = Object.entries(values).filter(([, value]) => value);
   return entries.length ? "?" + new URLSearchParams(entries) : "";
 };
+export const fetchBookingRequests = (
+  access: ScheduleAccess,
+  after: string,
+  signal: AbortSignal,
+) =>
+  get(
+    access,
+    `/tenant/booking-requests${qs({ after })}`,
+    publicBookingPage,
+    signal,
+  );
+export const closeBookingRequest = (
+  access: ScheduleAccess,
+  reference: string,
+) =>
+  submit(
+    access,
+    `/tenant/booking-requests/${reference}/close`,
+    publicBookingReceipt,
+    "POST",
+    {},
+  );
 export const fetchDoctors = (
   access: ScheduleAccess,
   after: string,

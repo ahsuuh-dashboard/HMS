@@ -26,6 +26,7 @@ const SuperAdmin = import.meta.env.DEV
   ? lazy(() => import("@/features/super-admin/super-admin"))
   : () => null;
 const AuthPages = lazy(() => import("@/features/auth/auth-pages"));
+const PublicCare = lazy(() => import("@/features/public-care/public-care"));
 const Patients = lazy(() => import("@/features/patients/patients"));
 const Scheduling = lazy(() => import("@/features/scheduling/scheduling"));
 const Clinical = lazy(() => import("@/features/clinical/clinical"));
@@ -351,7 +352,7 @@ appRoot.render(
             </>
           )}
           <Route element={<FoundationLayout />}>
-            <Route path="/" element={<Foundation />} />
+            <Route path="/system-status" element={<Foundation />} />
             <Route
               path="*"
               element={
@@ -359,6 +360,20 @@ appRoot.render(
               }
             />
           </Route>
+          <Route
+            path="/"
+            element={
+              <Suspense
+                fallback={
+                  <p role="status" className="p-6">
+                    Loading services…
+                  </p>
+                }
+              >
+                <PublicCare />
+              </Suspense>
+            }
+          />
         </Routes>
       </BrowserRouter>
     </QueryClientProvider>

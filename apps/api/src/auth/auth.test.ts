@@ -9,6 +9,8 @@ import { setTimeout } from "node:timers/promises";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import mongoose from "mongoose";
+import express from "express";
+import { configureVercelApp } from "../vercel-app.js";
 import {
   billingPermissions,
   billingPatient,
@@ -360,6 +362,7 @@ test(
       origin,
       secureCookies: true,
       available: () => true,
+      publicBooking: { hospitalCode: a.code, services: ["primary-care"] },
       clinicalAttachments: attachmentServices,
       deliverReset: async (to, url) => {
         mail.push({ to, url });
@@ -379,6 +382,68 @@ test(
     const address = server.address();
     assert.ok(address && typeof address === "object");
     const base = "http://127.0.0.1:" + address.port + "/api/v1";
+
+    await suite.test(
+      "serves the Vercel API entry with shared database initialization",
+      async () => {
+        const vercelApp = configureVercelApp(express(), {
+          MONGODB_URI:
+            "mongodb://" + host + "/medaxis_auth_test?replicaSet=medaxis-test",
+          PUBLIC_ORIGIN: origin,
+          PUBLIC_BOOKING_HOSPITAL_CODE: a.code,
+          PUBLIC_BOOKING_SERVICES: "primary-care",
+        });
+        const functionServer = vercelApp.listen(0, "127.0.0.1");
+        try {
+          await once(functionServer, "listening");
+          const address = functionServer.address();
+          assert.ok(address && typeof address === "object");
+          const functionBase = "http://127.0.0.1:" + address.port + "/api/v1";
+          const health = await fetch(functionBase + "/health");
+          assert.equal(health.status, 200);
+          const [ready, catalog] = await Promise.all([
+            fetch(functionBase + "/ready"),
+            fetch(functionBase + "/public/booking"),
+          ]);
+          assert.equal(ready.status, 200, await ready.clone().text());
+          assert.equal(catalog.status, 200, await catalog.clone().text());
+          assert.deepEqual(await catalog.json(), {
+            hospitalName: a.name,
+            services: ["primary-care"],
+          });
+          const vercelUser = await User.create({
+            name: "Staging smoke user",
+            email: "staging-smoke@demo.example",
+            accountType: "HOSPITAL_USER",
+            status: "ACTIVE",
+            passwordHash,
+          });
+          const login = await fetch(functionBase + "/auth/login", {
+            method: "POST",
+            headers: {
+              Origin: origin,
+              "X-MedAxis-Request": "1",
+              "Content-Type": "application/json",
+              "X-Forwarded-For": "192.0.2.10",
+            },
+            body: JSON.stringify({
+              email: vercelUser.email,
+              password: samplePassword,
+            }),
+          });
+          assert.equal(login.status, 200, await login.clone().text());
+          assert.match(
+            login.headers.get("Set-Cookie") ?? "",
+            /__Host-medaxis_session=.*;.*Secure/,
+          );
+          await login.body?.cancel();
+        } finally {
+          await new Promise<void>((resolve) =>
+            functionServer.close(() => resolve()),
+          );
+        }
+      },
+    );
 
     function send(
       path: string,
@@ -543,6 +608,147 @@ test(
         );
         assert.equal(spoofedContext.status, 200);
         assert.equal((await spoofedContext.json()).hospitalId, String(a._id));
+      },
+    );
+
+    await suite.test(
+      "persists public booking retries and scopes the staff request queue",
+      async () => {
+        const path = "/public/booking";
+        const queue = "/tenant/booking-requests";
+        const input = {
+          service: "primary-care",
+          name: "Synthetic Patient",
+          email: "patient@demo.example",
+          phone: "+1 (202) 555-0100",
+        };
+        const key = "synthetic-booking-01";
+        const submit = (data: unknown, replayKey = key, source = origin) =>
+          send(path, "POST", data, undefined, undefined, source, replayKey);
+        assert.deepEqual(await (await send(path)).json(), {
+          hospitalName: a.name,
+          services: ["primary-care"],
+        });
+        assert.equal(
+          (await submit(input, key, "https://untrusted.example")).status,
+          403,
+        );
+        assert.equal(
+          (await submit({ ...input, hospitalId: b._id })).status,
+          422,
+        );
+        assert.equal(
+          (await submit({ ...input, service: "diagnostics" })).status,
+          422,
+        );
+        const results = await Promise.all([submit(input), submit(input)]);
+        const receipts = await Promise.all(
+          results.map(async (response) => {
+            assert.equal(response.status, 202, await response.clone().text());
+            return response.json();
+          }),
+        );
+        assert.deepEqual(receipts[0], receipts[1]);
+        assert.deepEqual(Object.keys(receipts[0]), ["reference"]);
+        assert.equal(
+          (await submit({ ...input, name: "Different name" })).status,
+          409,
+        );
+        const staff = (
+          path: string,
+          method = "GET",
+          membership = String(memberA._id),
+          session = tenantSession,
+        ) =>
+          send(
+            path,
+            method,
+            undefined,
+            session.cookie,
+            session.data.csrfToken,
+            origin,
+            undefined,
+            membership,
+          );
+        assert.equal((await send(queue)).status, 401);
+        assert.equal((await staff(queue)).status, 403);
+        await Permission.updateOne(
+          { key: "appointments.create", scope: "HOSPITAL" },
+          { $setOnInsert: { key: "appointments.create", scope: "HOSPITAL" } },
+          { upsert: true },
+        );
+        const grants = await RolePermission.create(
+          [roleA, roleB].map((role) => ({
+            hospitalId: role.hospitalId,
+            roleId: role._id,
+            permission: "appointments.create",
+          })),
+        );
+        try {
+          const own = await staff(queue);
+          assert.equal(own.status, 200, await own.clone().text());
+          const page = await own.json();
+          assert.equal(page.items.length, 1);
+          assert.equal(page.items[0].phone, "+12025550100");
+          assert.equal(page.items[0].reference, receipts[0].reference);
+          assert.equal(
+            (await staff(queue, "GET", String(memberB._id))).status,
+            409,
+          );
+          const other = await login(otherUser.email);
+          const selection = await send(
+            "/auth/membership",
+            "POST",
+            { membershipId: String(otherMember._id) },
+            other.cookie,
+            other.data.csrfToken,
+          );
+          assert.equal(selection.status, 200, await selection.clone().text());
+          const otherSession = {
+            cookie: selection.headers.get("Set-Cookie")!.split(";")[0]!,
+            data: authenticatedSessionSchema.parse(await selection.json()),
+          };
+          const foreign = await staff(
+            queue,
+            "GET",
+            String(otherMember._id),
+            otherSession,
+          );
+          assert.equal(foreign.status, 200);
+          assert.deepEqual(await foreign.json(), {
+            items: [],
+            nextCursor: null,
+          });
+          const closePath = queue + "/" + receipts[0].reference + "/close";
+          assert.equal(
+            (
+              await staff(
+                closePath,
+                "POST",
+                String(otherMember._id),
+                otherSession,
+              )
+            ).status,
+            404,
+          );
+          assert.equal((await staff(closePath, "POST")).status, 200);
+          assert.equal((await staff(closePath, "POST")).status, 200);
+          assert.deepEqual(await (await staff(queue)).json(), {
+            items: [],
+            nextCursor: null,
+          });
+        } finally {
+          await RolePermission.deleteMany({
+            _id: { $in: grants.map((grant) => grant._id) },
+          });
+          await Permission.deleteOne({
+            key: "appointments.create",
+            scope: "HOSPITAL",
+          });
+        }
+        for (let n = 0; n < 3; n++)
+          assert.equal((await submit(input)).status, 202);
+        assert.equal((await submit(input)).status, 429);
       },
     );
 

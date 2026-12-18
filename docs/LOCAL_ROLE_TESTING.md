@@ -23,6 +23,8 @@
 
 ## Suggested walkthrough
 
+The role preview enables public booking at [MedAxis services](http://127.0.0.1:5180/). This workspace also has a separate [public booking preview](http://127.0.0.1:5181/). Submit a request with synthetic contact details, then sign in as the receptionist on the same preview and open **Booking requests** under Synthetic Alpha. Use the displayed reference to find the request and close it after follow-up.
+
 1. Use patient number **DEMO-1001**. The doctor starts with a completed visit and a signed prescription. The nurse starts with an active assignment to that visit.
 2. Start in the lab technician queue to enter a result. Switch to the verifier to verify and finalize it, then switch to the patient to download the finalized report.
 3. In Pharmacy, use prescription ID `000000000000000000001001`. The seeded product has an unexpired batch with 50 units and the prescription authorizes 3 units.

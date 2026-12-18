@@ -1,5 +1,6 @@
 import { Schema, model } from "mongoose";
 import { appointmentStatus } from "@medaxis/validation";
+import { BookingRequest } from "./public-booking.js";
 const id = {
   type: Schema.Types.ObjectId,
   required: true,
@@ -90,5 +91,6 @@ export async function initializeSchedulingModels() {
     AppointmentRecord.init(),
     SlotReservation.init(),
     AppointmentEvent.init(),
+    BookingRequest.init(),
   ]);
 }

@@ -7,6 +7,7 @@ import {
   doctorInput,
   doctorScheduleInput,
   objectIdSchema,
+  publicBookingInput,
   rescheduleInput,
   transitionInput,
 } from "@medaxis/validation";
@@ -32,6 +33,15 @@ import {
 } from "./doctors.js";
 import { missing, oid, type SchedulingAccess } from "./context.js";
 import { AppointmentRecord } from "./models.js";
+import { authRateLimit } from "../auth/rate-limit.js";
+import {
+  bookingUnavailable,
+  closeBookingRequest,
+  listBookingRequests,
+  publicBookingHospital,
+  requestBooking,
+  type PublicBookingConfig,
+} from "./public-booking.js";
 type Protect = (
   handler: (
     req: Request,
@@ -68,6 +78,7 @@ export function registerSchedulingRoutes(
   router: Router,
   protect: Protect,
   validate: Validate,
+  publicBooking?: PublicBookingConfig,
 ) {
   const doctorPath = "/tenant/doctors";
   const appointmentPath = "/tenant/appointments";
@@ -96,6 +107,49 @@ export function registerSchedulingRoutes(
         requestId: String(res.getHeader("X-Request-Id")),
       });
     }, mutation);
+  router.get(
+    "/public/booking",
+    authRateLimit("booking-catalog-ip", 120),
+    async (_req, res) => {
+      if (!publicBooking) throw bookingUnavailable();
+      const hospital = await publicBookingHospital(publicBooking);
+      res.json({
+        hospitalName: hospital.name,
+        services: publicBooking.services,
+      });
+    },
+  );
+  router.post(
+    "/public/booking",
+    authRateLimit("booking-submit-ip", 8),
+    async (req, res) => {
+      if (!publicBooking) throw bookingUnavailable();
+      const input = validate(publicBookingInput, req.body);
+      const key = validate(idempotencySchema, req.get("Idempotency-Key"));
+      res.status(202).json(await requestBooking(publicBooking, input, key));
+    },
+  );
+  router.get(
+    "/tenant/booking-requests",
+    scoped("appointments.create", async (req, res, access) => {
+      res.json(await listBookingRequests(access, validate(page, req.query)));
+    }),
+  );
+  router.post(
+    "/tenant/booking-requests/:id/close",
+    scoped(
+      "appointments.create",
+      async (req, res, access) => {
+        res.json(
+          await closeBookingRequest(
+            access,
+            validate(objectIdSchema, req.params.id),
+          ),
+        );
+      },
+      true,
+    ),
+  );
   router.get(
     doctorPath,
     scoped("doctors.view", async (req, res, access) => {

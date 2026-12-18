@@ -29,8 +29,11 @@ import {
   PasskeyVoucher,
 } from "../src/auth/passkey-models.js";
 import { connectDatabase } from "../src/database.js";
+import { initializeSchedulingModels } from "../src/scheduling/models.js";
 
 const roles = process.env.MEDAXIS_ROLE_PREVIEW === "1";
+const roleWebPort = Number(process.env.MEDAXIS_ROLE_WEB_PORT ?? 5180);
+const roleApiPort = Number(process.env.MEDAXIS_ROLE_API_PORT ?? 3200);
 const binary = process.env.TEST_MONGOD_BIN;
 if (process.env.MEDAXIS_ADMIN_SMOKE !== "1" || !binary)
   throw new Error(
@@ -156,6 +159,7 @@ try {
     }).save();
   }
   if (roles) {
+    await initializeSchedulingModels();
     const alpha = await Hospital.findOne({ code: "ALPHA" });
     if (!alpha) throw new Error("Missing synthetic hospital");
     const { seedRolePreview } = await import("./role-preview.js");
@@ -163,15 +167,28 @@ try {
   }
   const server = createApp(async () => true, {
     origin: roles
-      ? "http://127.0.0.1:5180"
+      ? "http://127.0.0.1:" + roleWebPort
       : passkeySmoke
         ? "http://localhost:5176"
         : "http://127.0.0.1:5176",
     secureCookies: false,
     available: () => true,
+    ...(roles
+      ? {
+          publicBooking: {
+            hospitalCode: "ALPHA",
+            services: [
+              "primary-care",
+              "specialist-consultation",
+              "diagnostics",
+              "rehabilitation",
+            ],
+          },
+        }
+      : {}),
     requirePrivilegedPasskey: passkeySmoke,
     deliverInvitation: async () => {},
-  }).listen(roles ? 3200 : 3199, "127.0.0.1");
+  }).listen(roles ? roleApiPort : 3199, "127.0.0.1");
   await once(server, "listening");
   process.once("SIGINT", () => server.close());
   process.once("SIGTERM", () => server.close());

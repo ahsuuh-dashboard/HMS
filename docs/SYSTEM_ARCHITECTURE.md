@@ -28,3 +28,11 @@ Prefer a browser-facing same-origin API proxy in production to simplify cookie a
 ## Signed-in administration
 
 The platform and tenant administration routes load the server session and use feature service modules with validated responses. Tenant query keys include the account, verified hospital and membership. The live browser sends the selected-membership assertion on workforce and settings calls, and account selection clears prior query state. The original synthetic platform, hospital and design previews are development-only. Module routes for patients, scheduling, clinical records, laboratory, pharmacy and billing continue to use their own authorized APIs.
+
+## Public services and booking requests
+
+The public site lives at `/`. Set `PUBLIC_BOOKING_HOSPITAL_CODE` to one active hospital code and `PUBLIC_BOOKING_SERVICES` to its comma-separated service keys from `.env.example`. Until these are configured and the hospital is active, the site displays example services with the request form disabled. Use the same public origin for the site and API proxy. The server resolves the configured hospital itself and validates its status and available services. The browser supplies a retry key, while MongoDB enforces uniqueness per hospital. Public reads and submissions use separate persistent IP rate limits.
+
+The scheduling queue at `/scheduling/requests` requires the existing `appointments.create` grant and an active membership. Staff contact patients from the queue, arrange a date and time using the existing appointments workflow, and close the request. Closing a request records completion of follow-up. The receipt confirms the request was stored. Staff confirm scheduled appointments directly.
+
+The booking request collection stores patient name, email, phone, service and timestamps in the hospital's private MongoDB records. Audit events record staff queue reads and closures without including contact details. Include the collection in hospital backup and restore processes, and apply the hospital's retention policy to open and closed requests. Illustrative photography remains local to the web application. Review service availability and approved patient-facing copy before enabling the form for a hospital.

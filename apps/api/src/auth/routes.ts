@@ -20,6 +20,7 @@ import { registerHospitalRoutes } from "../hospitals/routes.js";
 import { registerWorkforceRoutes } from "../workforce/routes.js";
 import { registerPatientRoutes } from "../patients/routes.js";
 import { registerSchedulingRoutes } from "../scheduling/routes.js";
+import type { PublicBookingConfig } from "../scheduling/public-booking.js";
 import { registerLabRoutes } from "../laboratory/routes.js";
 import { registerReportingRoutes } from "../reporting/routes.js";
 import { registerCareRoutes } from "../care/routes.js";
@@ -65,6 +66,7 @@ import {
 
 export type AuthOptions = {
   origin: string;
+  publicBooking?: PublicBookingConfig;
   secureCookies: boolean;
   available: () => boolean;
   deliverReset?: ResetDelivery;
@@ -135,26 +137,29 @@ export function createAuthRouter(options: AuthOptions) {
   const dummyPasswordHash = hashPassword(mintToken());
   // A native module failure is handled by the route's error handler when awaited.
   void dummyPasswordHash.catch(() => undefined);
-  router.use(["/auth", "/tenant", "/platform"], (req, _res, next) => {
-    if (
-      !["GET", "HEAD", "OPTIONS"].includes(req.method) &&
-      (req.get("Origin") !== options.origin ||
-        req.get("X-MedAxis-Request") !== "1")
-    ) {
-      throw new HttpError(
-        403,
-        "ORIGIN_INVALID",
-        "The request origin could not be verified.",
-      );
-    }
-    if (!options.available())
-      throw new HttpError(
-        503,
-        "AUTH_UNAVAILABLE",
-        "Account services are unavailable.",
-      );
-    next();
-  });
+  router.use(
+    ["/auth", "/tenant", "/platform", "/public/booking"],
+    (req, _res, next) => {
+      if (
+        !["GET", "HEAD", "OPTIONS"].includes(req.method) &&
+        (req.get("Origin") !== options.origin ||
+          req.get("X-MedAxis-Request") !== "1")
+      ) {
+        throw new HttpError(
+          403,
+          "ORIGIN_INVALID",
+          "The request origin could not be verified.",
+        );
+      }
+      if (!options.available())
+        throw new HttpError(
+          503,
+          "AUTH_UNAVAILABLE",
+          "Account services are unavailable.",
+        );
+      next();
+    },
+  );
 
   function authenticated(
     handler: (
@@ -498,7 +503,12 @@ export function createAuthRouter(options: AuthOptions) {
   registerHospitalRoutes(router, options, authenticated, validate);
   registerWorkforceRoutes(router, options, authenticated, validate);
   registerPatientRoutes(router, authenticated, validate);
-  registerSchedulingRoutes(router, authenticated, validate);
+  registerSchedulingRoutes(
+    router,
+    authenticated,
+    validate,
+    options.publicBooking,
+  );
   registerClinicalRoutes(router, options, authenticated, validate);
   registerLabRoutes(router, authenticated, validate);
   registerPharmacyRoutes(router, authenticated, validate);

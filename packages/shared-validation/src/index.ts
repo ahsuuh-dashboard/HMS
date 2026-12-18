@@ -31,3 +31,4 @@ export * from "./billing.js";
 export * from "./administration.js";
 export * from "./workspace.js";
 export * from "./reporting.js";
+export * from "./public-booking.js";

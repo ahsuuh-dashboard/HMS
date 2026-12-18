@@ -16,6 +16,7 @@ import {
   BookingForm,
 } from "./appointments";
 import { DoctorForm, DoctorList, DoctorRecord } from "./doctors";
+import { BookingRequests } from "./booking-requests";
 import { Problem } from "./shared";
 import type { ScheduleAccess } from "./scheduling-api";
 
@@ -48,6 +49,7 @@ function Workspace({ access }: { access: ScheduleAccess }) {
     permissions.every((permission) => access.permissions.includes(permission));
   const doctors = allowed("doctors.view");
   const appointments = allowed("appointments.view");
+  const requests = allowed("appointments.create");
   return (
     <>
       {notice && (
@@ -69,6 +71,11 @@ function Workspace({ access }: { access: ScheduleAccess }) {
           {appointments && (
             <Link to={root + "/appointments"} className={linkFocus}>
               Appointments
+            </Link>
+          )}
+          {requests && (
+            <Link to={root + "/requests"} className={linkFocus}>
+              Booking requests
             </Link>
           )}
           <Link to="/auth/account" className={linkFocus}>
@@ -115,6 +122,12 @@ function Workspace({ access }: { access: ScheduleAccess }) {
             ) : (
               <Restricted />
             )
+          }
+        />
+        <Route
+          path="requests"
+          element={
+            requests ? <BookingRequests access={access} /> : <Restricted />
           }
         />
         <Route
